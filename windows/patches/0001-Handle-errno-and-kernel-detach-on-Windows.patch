@@ -1,0 +1,50 @@
+From f9bd0dbbbcc408e95a5719fb16f5f300e8677e05 Mon Sep 17 00:00:00 2001
+From: Anime4000 <hitoha4000@outlook.com>
+Date: Sat, 2 May 2026 02:37:36 +0800
+Subject: [PATCH] Handle errno and kernel detach on Windows
+
+Use <errno.h> on Windows instead of <sys/errno.h> and guard kernel-driver detachment code with #ifdef _WIN32. On Windows the code now skips calling libusb_kernel_driver_active/detach and prints a message instead, preventing build failures and unnecessary kernel-driver interactions on that platform.
+---
+ ch34x_i2c.c | 12 ++++++++++--
+ 1 file changed, 10 insertions(+), 2 deletions(-)
+
+diff --git a/ch34x_i2c.c b/ch34x_i2c.c
+index 3c5d5a9..f57d1f6 100644
+--- a/ch34x_i2c.c
++++ b/ch34x_i2c.c
+@@ -23,7 +23,11 @@
+ #include <stdint.h>
+ #include <string.h>
+ #include <assert.h>
+-#include <sys/errno.h>
++#ifdef _WIN32
++    #include <errno.h>
++#else
++    #include <sys/errno.h>
++#endif
+ #include <stdio.h>
+ #include <stdbool.h>
+ #include <time.h>
+@@ -77,7 +81,10 @@ struct libusb_device_handle *ch341configure(uint16_t vid, uint16_t pid) {
+ 
+     printf("Opened device [%04x:%04x]\n", USB_LOCK_VENDOR, USB_LOCK_PRODUCT);
+ 
+-
++#ifdef _WIN32
++    // Windows does not need to detach kernel driver, just print a message
++    printf("Skipping kernel driver detachment on Windows\n");
++#else
+     if(libusb_kernel_driver_active(devHandle, DEFAULT_INTERFACE)) {
+         ret = libusb_detach_kernel_driver(devHandle, DEFAULT_INTERFACE);
+         if(ret) {
+@@ -86,6 +93,7 @@ struct libusb_device_handle *ch341configure(uint16_t vid, uint16_t pid) {
+         } else
+             printf("Detached kernel driver\n");
+     }
++#endif
+ 
+     ret = libusb_get_configuration(devHandle, &currentConfig);
+     if(ret) {
+-- 
+2.51.0.windows.1
+
